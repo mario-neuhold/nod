@@ -5,6 +5,7 @@ export function combineMessagingTransports(
 ): MessagingTransport {
   const forChannel = (id: string) =>
     transports.findLast((transport) => transport.channels.some((channel) => channel.id === id));
+  const qr = transports.findLast((transport) => transport.pairing);
   return {
     get channels() {
       return [
@@ -52,11 +53,7 @@ export function combineMessagingTransports(
       if (!transport?.progress) throw new Error('Channel progress is unavailable.');
       await transport.progress(input);
     },
-    async pairing() {
-      const transport = transports.findLast((transport) => transport.pairing);
-      if (!transport?.pairing) throw new Error('QR pairing is unavailable.');
-      return transport.pairing();
-    },
+    pairing: qr?.pairing?.bind(qr),
     async unlink() {
       for (const transport of transports) await transport.unlink?.();
     },

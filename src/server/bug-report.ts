@@ -1,3 +1,4 @@
+import { channelProviders } from '../shared/channels.ts';
 import { constants, existsSync } from 'node:fs';
 import { lstat, open, readdir } from 'node:fs/promises';
 import os from 'node:os';
@@ -139,7 +140,7 @@ const protectedLists = [
   'channelSettings',
   'bots',
 ];
-const channels = ['web', 'telegram', 'whatsapp'];
+const channels = ['web', ...channelProviders];
 const efforts = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const outcomes = ['succeeded', 'failed', 'cancelled'];
 const choice = (value: unknown, allowed: readonly string[], fallback = 'unknown') =>
@@ -701,7 +702,7 @@ export async function buildFeedbackReport(options: FeedbackReportOptions) {
           provider: choice(row.provider, channels, 'other'),
           enabled: row.enabled === true,
           managed: summary.managed === true,
-          mode: choice(summary.mode, ['polling', 'webhook', 'linked']),
+          mode: choice(summary.mode, ['polling', 'webhook', 'linked', 'gateway']),
           connectionState: choice(summary.connectionState, [
             'connecting',
             'awaiting_scan',

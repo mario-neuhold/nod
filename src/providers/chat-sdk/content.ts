@@ -1,4 +1,4 @@
-import type { MessagingAttachment } from '../../ports/messaging.ts';
+import { MessagingAttachmentError, type MessagingAttachment } from '../../ports/messaging.ts';
 import { sharedLocation } from '../../shared/channel-content.ts';
 
 export function locationAttachment(input: unknown): MessagingAttachment[] {
@@ -41,4 +41,33 @@ export function telegramContactCard(contact: {
   const escape = (value: string) =>
     value.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/[,;]/g, '\\$&');
   return `BEGIN:VCARD\r\nVERSION:3.0\r\nFN:${escape([contact.first_name, contact.last_name].filter(Boolean).join(' '))}\r\nTEL:${escape(contact.phone_number)}\r\nEND:VCARD`;
+}
+
+export async function attachmentBytes(
+  response: Response,
+  maxBytes: number,
+  operation: AbortSignal,
+) {
+  if (!response.body) throw new Error('The channel file is unavailable.');
+  if (Number(response.headers.get('content-length') ?? 0) > maxBytes) {
+    await response.body.cancel().catch(() => {});
+    throw new MessagingAttachmentError(maxBytes);
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      operation.throwIfAborted();
+      const next = await reader.read();
+      if (next.done) break;
+      size += next.value.length;
+      if (size > maxBytes) throw new MessagingAttachmentError(maxBytes);
+      chunks.push(next.value);
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, size);
 }

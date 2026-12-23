@@ -1,3 +1,4 @@
+import { channelNames, isChannelProvider } from '../shared/channels.ts';
 import { laterSupersedingTurnSql, waitingTurnSql } from './turn-chain.ts';
 import { presentationSchema, presentationText } from '../shared/presentation.ts';
 import {
@@ -264,8 +265,6 @@ export const channelBlockReasons = Object.keys({
   presentation_unavailable: true,
   thread_changed: true,
 } satisfies Record<ChannelBlockReason, true>) as ChannelBlockReason[];
-
-const channelNames: Record<string, string> = { telegram: 'Telegram', whatsapp: 'WhatsApp' };
 
 function conversationChannel(row: ChannelIdentity) {
   const identity = createHash('sha256')
@@ -593,6 +592,7 @@ export async function createChannels(pool: Pool, options: ChannelOptions) {
   }
 
   async function status(client: Pool | PoolClient = pool) {
+    updateConfiguration();
     const recent = await recentOwners(client, false);
     return configuration.map((channel) => ({
       ...channel,
@@ -1243,10 +1243,13 @@ export async function createChannels(pool: Pool, options: ChannelOptions) {
 
   async function inboxStep() {
     if (closed || replacing) return false;
+    const connecting = transport.channels
+      .filter((channel) => channel.available === false && !channel.accountId)
+      .map((channel) => channel.id);
     const pending = (
       await pool.query<InboxRow>(
-        "SELECT * FROM channel_inbox WHERE state='pending' AND owner_id=$1 ORDER BY created_at LIMIT 1",
-        [ownerId],
+        "SELECT * FROM channel_inbox WHERE state='pending' AND owner_id=$1 AND NOT(provider=ANY($2::text[])) ORDER BY created_at LIMIT 1",
+        [ownerId, connecting],
       )
     ).rows[0];
     if (!pending) return false;
@@ -1913,7 +1916,7 @@ export async function createChannels(pool: Pool, options: ChannelOptions) {
           [
             randomUUID(),
             ownerId,
-            `“${row.title.slice(0, 120).replace(/[\uD800-\uDBFF]$/, '')}” ran, but its result didn’t reach ${channelNames[provider] ?? 'your chat app'}. It’s here in Nod.`,
+            `“${row.title.slice(0, 120).replace(/[\uD800-\uDBFF]$/, '')}” ran, but its result didn’t reach ${isChannelProvider(provider) ? channelNames[provider] : 'your chat app'}. It’s here in Nod.`,
             thread,
           ],
         );
@@ -1929,7 +1932,7 @@ export async function createChannels(pool: Pool, options: ChannelOptions) {
             : 'not_routed',
         },
         {
-          provider: channelNames[provider] ? provider : 'other',
+          provider: isChannelProvider(provider) ? provider : 'other',
           result: row.blocked ? 'blocked' : 'not_routed',
         },
       );
@@ -2392,6 +2395,11 @@ export async function createChannels(pool: Pool, options: ChannelOptions) {
     replaceTransport,
     ownerChannel,
     paired: () => pairedChannels().length > 0,
+    connectionState(id: string): 'connected' | 'connecting' | 'failed' {
+      const channel = transport.channels.find((item) => item.id === id);
+      if (channel?.error || channel?.status === 'setup_required') return 'failed';
+      return channel?.available ? 'connected' : 'connecting';
+    },
     status,
     react,
     async pairing() {

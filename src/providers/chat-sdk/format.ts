@@ -201,3 +201,26 @@ export function telegramText(markdown: string | Root) {
 export function whatsappText(markdown: string) {
   return render(parseMarkdown(markdown), whatsapp, markdown);
 }
+
+export function chunks(text: string, limit: number) {
+  const parts: string[] = [];
+  let rest = text;
+  const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+  while (rest.length > limit) {
+    const slice = rest.slice(0, limit);
+    let cut = slice.lastIndexOf('\n\n');
+    if (cut < limit / 2) cut = slice.lastIndexOf('\n');
+    if (cut < limit / 2) cut = limit;
+    let boundary = 0;
+    for (const { index, segment } of graphemes.segment(rest)) {
+      if (index + segment.length > cut) break;
+      boundary = index + segment.length;
+    }
+    cut = boundary || cut;
+    const last = rest.charCodeAt(cut - 1);
+    if (last >= 0xd800 && last <= 0xdbff) cut--;
+    parts.push(rest.slice(0, cut).trimEnd());
+    rest = rest.slice(cut).trimStart();
+  }
+  return rest ? [...parts, rest] : parts;
+}

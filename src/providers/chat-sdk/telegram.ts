@@ -2,7 +2,12 @@ import { z } from 'zod';
 import type { ChannelPairingRequest, MessagingAttachment } from '../../ports/messaging.ts';
 import { MessagingAttachmentError } from '../../ports/messaging.ts';
 import { modelServiceError } from '../model-error.ts';
-import { contactAttachment, locationAttachment, telegramContactCard } from './content.ts';
+import {
+  attachmentBytes,
+  contactAttachment,
+  locationAttachment,
+  telegramContactCard,
+} from './content.ts';
 import { sharedLocation } from '../../shared/channel-content.ts';
 
 export const telegramUpdateTypes = ['message', 'message_reaction', 'callback_query'];
@@ -178,28 +183,7 @@ export function telegramAttachments(
             [token, encodeURIComponent(token)],
             ['description', 'error_code'],
           );
-        if (!response.body) throw new Error('The Telegram file is unavailable.');
-        if (Number(response.headers.get('content-length') ?? 0) > 20 * 1024 * 1024) {
-          await response.body.cancel().catch(() => {});
-          throw new MessagingAttachmentError(20 * 1024 * 1024);
-        }
-        const reader = response.body.getReader();
-        const chunks: Uint8Array[] = [];
-        let size = 0;
-        try {
-          for (;;) {
-            operation.throwIfAborted();
-            const next = await reader.read();
-            if (next.done) break;
-            size += next.value.length;
-            if (size > 20 * 1024 * 1024) throw new MessagingAttachmentError(20 * 1024 * 1024);
-            chunks.push(next.value);
-          }
-        } finally {
-          await reader.cancel().catch(() => {});
-          reader.releaseLock();
-        }
-        return Buffer.concat(chunks, size);
+        return attachmentBytes(response, 20 * 1024 * 1024, operation);
       },
     },
   ];

@@ -221,6 +221,13 @@
   line-height: 1.65;
 }
 
+.channel-pairing-code {
+  field-sizing: content;
+  resize: none;
+  word-break: break-all;
+  font-family: var(--font-mono);
+}
+
 .channel-wizard-actions {
   display: flex;
   flex-wrap: wrap;

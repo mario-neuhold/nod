@@ -1,3 +1,4 @@
+import { channelNames } from '../../shared/channels';
 import { focusMessage } from '../lib/bots';
 import {
   createContext,
@@ -127,8 +128,7 @@ const reasons: Record<MemoryArchived['reason'], string> = {
 };
 const channels: Record<string, string> = {
   web: 'Nod web',
-  telegram: 'Telegram',
-  whatsapp: 'WhatsApp',
+  ...channelNames,
 };
 
 const archivedKey = (item: MemoryArchived) => `${item.path}@${item.archived}`;

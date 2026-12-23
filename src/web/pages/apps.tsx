@@ -119,6 +119,7 @@ export function Apps({
   const [connectedApp, setConnectedApp] = useState('');
   const [busy, setBusy] = useState('');
   const [channelChoice, setChannelChoice] = useState<Connection | null>(null);
+  const channel = channelChoice?.slug === 'whatsapp' ? 'whatsapp' : 'discord';
   const [signIn, setSignIn] = useState<
     AppSignIn & {
       attempt?: string;
@@ -546,6 +547,13 @@ export function Apps({
     return (
       <div className={catalogCards ? 'app-grid app-catalog-grid' : 'app-grid'}>
         {items.map(({ key, service, accounts }) => {
+          const offersChannel = [
+            'whatsapp',
+            'discord',
+            'discordbot',
+            'discord_bot',
+            'discord-bot',
+          ].includes(service.slug);
           const usableNotion =
             service.slug === 'notion' &&
             accounts.some((account) => account.slug === 'notion' && !connectionIssue(account));
@@ -604,11 +612,9 @@ export function Apps({
                     data-connect-service={key}
                     aria-label={`Connect ${service.name}`}
                     aria-busy={busy === `connect:${service.slug}`}
-                    disabled={service.status === 'not_configured' || locked}
+                    disabled={(!offersChannel && service.status === 'not_configured') || locked}
                     onClick={() =>
-                      service.slug === 'whatsapp'
-                        ? setChannelChoice(service)
-                        : void connect(service, 'apps')
+                      offersChannel ? setChannelChoice(service) : void connect(service, 'apps')
                     }
                   >
                     {busy === `connect:${service.slug}` ? 'Opening…' : 'Connect'}
@@ -871,25 +877,28 @@ export function Apps({
           <DialogContent className="app-connect-dialog">
             <div className="app-connect-heading">
               <span className="app-connect-logo" aria-hidden="true">
-                <img src="/logos/whatsapp.svg" alt="" width={36} height={36} />
+                <img src={`/logos/${channel}.svg`} alt="" width={36} height={36} />
               </span>
-              <DialogTitle>Chat with Nod on WhatsApp?</DialogTitle>
+              <DialogTitle>
+                Chat with Nod on {channel === 'whatsapp' ? 'WhatsApp' : 'Discord'}?
+              </DialogTitle>
               <DialogDescription>
-                To message Nod from your own WhatsApp, link it in Channels. Here you can instead
-                connect a WhatsApp Business account, so Nod can send messages from that business. It
-                needs a Meta Business account.
+                {channel === 'discord'
+                  ? 'To chat with Nod in direct messages, set up a bot in Channels. Connecting an app here gives Nod access to Discord for tasks.'
+                  : 'To message Nod from your own WhatsApp, link it in Channels. Here you can instead connect a WhatsApp Business account, so Nod can send messages from that business. It needs a Meta Business account.'}
               </DialogDescription>
             </div>
             <div className="app-connect-actions">
               <Button
                 variant="outline"
+                disabled={channelChoice?.status === 'not_configured'}
                 onClick={() => {
                   const connection = channelChoice;
                   setChannelChoice(null);
                   if (connection) void connect(connection, 'apps');
                 }}
               >
-                Connect a Business account
+                {channel === 'discord' ? 'Connect app' : 'Connect a Business account'}
               </Button>
               <Button
                 onClick={() => {
@@ -898,7 +907,7 @@ export function Apps({
                     result: 'channels',
                   });
                   setChannelChoice(null);
-                  navigate('/channels?connect=whatsapp');
+                  navigate(`/channels?connect=${channel}`);
                 }}
               >
                 Open Channels

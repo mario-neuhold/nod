@@ -15,6 +15,7 @@ import type {
   MessagingTransport,
 } from '../src/ports/messaging.ts';
 import { MessagingConnectionError } from '../src/ports/messaging.ts';
+import { createDiscordTransport } from '../src/providers/chat-sdk/discord.ts';
 import { createChatSdkTransport } from '../src/providers/chat-sdk/index.ts';
 import { createChatSdkSetupVerifier } from '../src/providers/chat-sdk/settings.ts';
 import {
@@ -80,14 +81,25 @@ test('channel observations require pairing or a live link and omit private accou
   assert.deepEqual(channelConnectionObservations([...channels]), [
     { channel: 'telegram', state: 'setup_pending' },
     { channel: 'whatsapp', state: 'configured_unverified' },
+    { channel: 'discord', state: 'disabled' },
   ]);
   const paired = channelConnectionObservations([
     { ...channels[0], pairingExpiresAt: undefined, allowedUserId: '123' },
     { ...channels[1], mode: 'linked', connectionState: 'connected' },
+    {
+      provider: 'discord',
+      enabled: true,
+      mode: 'gateway',
+      connectionState: 'connected',
+      accountName: 'private-bot',
+      pairedUser: 'private-owner',
+      allowedUserId: '123456789123456789',
+    },
   ]);
   assert.deepEqual(paired, [
     { channel: 'telegram', state: 'connected' },
     { channel: 'whatsapp', state: 'connected' },
+    { channel: 'discord', state: 'connected' },
   ]);
   assert.equal(JSON.stringify(paired).includes('private'), false);
   assert.equal(JSON.stringify(paired).includes('123'), false);
@@ -471,6 +483,7 @@ test(
     assert.deepEqual(managedObservations.at(-1), [
       { channel: 'telegram', state: 'connected' },
       { channel: 'whatsapp', state: 'disabled' },
+      { channel: 'discord', state: 'disabled' },
     ]);
     for (const secret of [serverToken, 'synthetic-server-meta-token'])
       assert.equal(JSON.stringify(status).includes(secret), false);
@@ -1980,7 +1993,7 @@ test(
   'retired schedule confirmations do not reach connected channels',
   { skip: !process.env.TEST_DATABASE_URL },
   async (t) => {
-    for (const provider of ['telegram', 'whatsapp'])
+    for (const provider of ['telegram', 'whatsapp', 'discord'])
       await t.test(provider, async (t) => {
         const { pool, posts, receive, turnOf, reply, create } = await outboxFixture(
           t,
@@ -2777,7 +2790,7 @@ test(
   'a lost provider reply never sends a committed message twice',
   { skip: !process.env.TEST_DATABASE_URL },
   async (t) => {
-    for (const provider of ['telegram', 'whatsapp'])
+    for (const provider of ['telegram', 'whatsapp', 'discord'])
       await t.test(provider, async (t) => {
         const { pool, posts, receive, turnOf, reply, create, transport } = await outboxFixture(
           t,
@@ -3008,7 +3021,7 @@ test(
   },
 );
 
-for (const provider of ['telegram', 'whatsapp'])
+for (const provider of ['telegram', 'whatsapp', 'discord'])
   test(
     `${provider} task commands keep native reply targets, send receipts once and do not start a model turn`,
     { skip: !process.env.TEST_DATABASE_URL },
@@ -3094,7 +3107,7 @@ for (const provider of ['telegram', 'whatsapp'])
     },
   );
 
-for (const provider of ['telegram', 'whatsapp'])
+for (const provider of ['telegram', 'whatsapp', 'discord'])
   test(
     `${provider} consumes replies to hidden confirmations and drains later messages`,
     { skip: !process.env.TEST_DATABASE_URL },
@@ -3871,6 +3884,7 @@ test(
       assert.deepEqual(observedChannels.at(-1), [
         { channel: 'telegram', state: 'setup_pending' },
         { channel: 'whatsapp', state: 'disabled' },
+        { channel: 'discord', state: 'disabled' },
       ]);
       const firstCode = new URL(saved.json().pairingUrl).searchParams.get('start')!;
       assert.equal(
@@ -5392,6 +5406,412 @@ test(
       await channels.drain();
       assert.deepEqual(await notices(), []);
     } finally {
+      await channels.close();
+    }
+  },
+);
+
+const discordBot = '100000000000000001';
+const discordOwner = '100000000000000002';
+const discordChat = '100000000000000003';
+const discordGuest = '100000000000000004';
+const discordGroup = '100000000000000005';
+const discordToken = 'synthetic-discord-token';
+const discordMessage = {
+  id: '100000000000000006',
+  channel_id: discordChat,
+  author: { id: discordOwner, username: 'fixture.owner' },
+  type: 0,
+  timestamp: '2026-03-04T10:00:00.000000+00:00',
+  content: 'Synthetic DM',
+};
+
+function discordFixture() {
+  const sockets: WebSocket[] = [];
+  const frames: { op: number; d: Record<string, unknown> }[] = [];
+  const requests: { path: string; method: string; body: unknown }[] = [];
+  let sequence = 0;
+  let next = 200000000000000000n;
+  const frame = (value: unknown) => {
+    const socket = sockets.at(-1)!;
+    socket.onmessage!.call(socket, new MessageEvent('message', { data: JSON.stringify(value) }));
+  };
+  const dispatch = (t: string, d: unknown) => frame({ op: 0, t, d, s: ++sequence });
+  const options = {
+    socket(url: string) {
+      const socket = {
+        url,
+        readyState: WebSocket.OPEN,
+        send(data: string) {
+          frames.push(JSON.parse(data));
+        },
+        close() {
+          Object.assign(socket, { readyState: WebSocket.CLOSED });
+        },
+      } as unknown as WebSocket;
+      sockets.push(socket);
+      return socket;
+    },
+    fetch: async (target: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const url = new URL(String(target));
+      const auth = new Headers(init?.headers).get('authorization');
+      if (url.origin === 'https://cdn.discordapp.com') {
+        assert.equal(auth, null);
+        assert.equal(init?.redirect, 'error');
+        return new Response('voice');
+      }
+      assert.equal(auth, `Bot ${discordToken}`);
+      assert.equal(url.origin, 'https://discord.com');
+      const path = url.pathname.slice('/api/v10'.length);
+      if (path === '/users/@me')
+        return Response.json({ id: discordBot, bot: true, username: 'Fixture bot' });
+      if (path === '/gateway/bot') return Response.json({ url: 'wss://gateway.discord.gg' });
+      if (path === `/channels/${discordChat}`)
+        return Response.json({ id: discordChat, type: 1, recipients: [{ id: discordOwner }] });
+      if (path === `/channels/${discordGroup}`)
+        return Response.json({ id: discordGroup, type: 3, recipients: [{ id: discordOwner }] });
+      if (path === `/channels/${discordGuest}`)
+        return Response.json({ message: 'Unknown Channel', code: 10003 }, { status: 404 });
+      const body = typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body;
+      requests.push({ path, method: init?.method ?? 'GET', body });
+      if (path === `/channels/${discordChat}/messages`)
+        return Response.json({ id: String(++next) });
+      if (init?.method === 'GET')
+        return Response.json({ reactions: [{ me: true, emoji: { id: null, name: '👀' } }] });
+      return new Response(null, { status: 204 });
+    },
+  };
+  async function ready() {
+    await until(() => Boolean(sockets.length));
+    frame({ op: 10, d: { heartbeat_interval: 45000 } });
+    dispatch('READY', {
+      user: { id: discordBot, bot: true },
+      session_id: 'fixture-session',
+      resume_gateway_url: 'wss://gateway-test.discord.gg',
+    });
+  }
+  return { options, frames, sockets, requests, ready, frame, dispatch };
+}
+
+test('Discord Gateway limits events to the linked DM and resumes without replaying outgoing messages', async (t) => {
+  const fixture = discordFixture();
+  const { options, frames, requests, sockets, frame, dispatch } = fixture;
+  const env = managedChannelEnvironment({
+    DISCORD_BOT_TOKEN: discordToken,
+    DISCORD_ALLOWED_USER_ID: discordOwner,
+  });
+  const transport = createDiscordTransport(env.discord!, options);
+  t.after(() => transport.close());
+  transport.onInput!(() => {});
+  await fixture.ready();
+  assert.equal(frames[0].op, 2);
+  assert.equal(frames[0].d.intents, (1 << 12) | (1 << 13));
+  frame({ op: 1 });
+  assert.deepEqual(frames[1], { op: 1, d: 1 });
+  const file = {
+    id: '100000000000000007',
+    filename: 'fixture.ogg',
+    size: 5,
+    content_type: 'audio/ogg',
+    url: `https://cdn.discordapp.com/attachments/${discordChat}/100000000000000007/fixture.ogg?signature=private`,
+  };
+  dispatch('MESSAGE_CREATE', { ...discordMessage, channel_id: discordGuest });
+  for (const fields of [
+    { guild_id: discordGroup },
+    { channel_id: discordGroup },
+    { webhook_id: discordGuest },
+    { author: { ...discordMessage.author, bot: true } },
+    { author: { ...discordMessage.author, id: discordGuest } },
+    { type: 19, message_reference: { channel_id: discordGroup, message_id: discordMessage.id } },
+    { message_reference: { type: 1, channel_id: discordChat, message_id: discordMessage.id } },
+  ])
+    dispatch('MESSAGE_CREATE', { ...discordMessage, attachments: [file], ...fields });
+  dispatch('MESSAGE_CREATE', { ...discordMessage, content: '', flags: 8192, attachments: [file] });
+  const received: InboundMessage[] = [];
+  const reactions: (string | null)[] = [];
+  const poll = () =>
+    transport.poll!(
+      async (message) => {
+        received.push(message);
+      },
+      undefined,
+      async (input) => {
+        reactions.push(input.reaction);
+      },
+    );
+  await assert.rejects(poll(), /404.*Unknown Channel/);
+  await poll();
+  assert.equal(received.length, 1);
+  assert.equal(received[0].attachments![0].voice, true);
+  assert.equal(Buffer.from(await received[0].attachments![0].read()).toString(), 'voice');
+  dispatch('MESSAGE_CREATE', {
+    ...discordMessage,
+    attachments: [{ ...file, url: 'https://example.test/fixture.ogg' }],
+  });
+  await poll();
+  await assert.rejects(received[1].attachments![0].read(), /Invalid Discord attachment URL/);
+  const target = { channelId: 'discord', accountId: discordBot, threadId: discordChat };
+  await assert.rejects(transport.post({ ...target, threadId: discordGroup, text: 'private' }));
+  await assert.rejects(transport.post({ ...target, accountId: discordGuest, text: 'private' }));
+  assert.equal(requests.length, 0);
+  const text = 'a'.repeat(1999) + '👋 @everyone';
+  const sent = await transport.post({
+    ...target,
+    text,
+    replyToMessageId: discordMessage.id,
+    attachments: received[0].attachments,
+  });
+  assert.equal(sent.ids?.length, 3);
+  assert.deepEqual(requests[0].body, {
+    content: 'a'.repeat(1999),
+    flags: 4,
+    allowed_mentions: { parse: [], replied_user: false },
+    message_reference: { message_id: discordMessage.id, fail_if_not_exists: false },
+  });
+  assert.equal((requests[1].body as { content: string }).content, '👋 @everyone');
+  assert.equal(await ((requests[2].body as FormData).get('files[0]') as File).text(), 'voice');
+  const reaction = {
+    channel_id: discordChat,
+    user_id: discordOwner,
+    message_id: sent.id,
+    emoji: { id: null, name: '👍' },
+  };
+  dispatch('MESSAGE_REACTION_ADD', { ...reaction, user_id: discordGuest });
+  dispatch('MESSAGE_REACTION_ADD', { ...reaction, guild_id: discordGroup });
+  dispatch('MESSAGE_REACTION_ADD', reaction);
+  dispatch('MESSAGE_REACTION_REMOVE', reaction);
+  dispatch('MESSAGE_CREATE', {
+    ...discordMessage,
+    author: { ...discordMessage.author, id: discordGuest },
+    channel_id: discordGuest,
+    content: 'nod-' + 'a'.repeat(32),
+  });
+  await poll();
+  assert.deepEqual(reactions, ['👍', null]);
+  await transport.presence!({ ...target, messageId: discordMessage.id });
+  await transport.react!({ ...target, messageId: discordMessage.id, reaction: null });
+  assert.equal(requests[3].path, `/channels/${discordChat}/typing`);
+  assert.equal(requests.at(-1)?.method, 'DELETE');
+  assert.ok(requests.at(-1)?.path.endsWith(`/reactions/${encodeURIComponent('👀')}/@me`));
+  frame({ op: 1 });
+  const seq = frames.at(-1)?.d;
+  frame({ op: 7 });
+  assert.equal(transport.channels[0].available, false);
+  await until(() => sockets.length === 2);
+  assert.match(sockets[1].url, /gateway-test\.discord\.gg/);
+  frame({ op: 10, d: { heartbeat_interval: 45000 } });
+  assert.deepEqual(frames.at(-1), {
+    op: 6,
+    d: { token: discordToken, session_id: 'fixture-session', seq },
+  });
+  dispatch('RESUMED', {});
+  assert.equal(transport.channels[0].available, true);
+  assert.equal(requests.filter((request) => request.path.endsWith('/messages')).length, 3);
+  await transport.close();
+  assert.equal(sockets.at(-1)?.readyState, WebSocket.CLOSED);
+});
+
+test('Discord refuses a Gateway session for a different bot from the one paired', async (t) => {
+  const fixture = discordFixture();
+  const transport = createDiscordTransport(
+    {
+      DISCORD_ENABLED: 'true',
+      DISCORD_BOT_TOKEN: discordToken,
+      DISCORD_ALLOWED_USER_ID: discordOwner,
+      DISCORD_BOT_ID: discordGuest,
+    },
+    fixture.options,
+  );
+  t.after(() => transport.close());
+  transport.onInput!(() => {});
+  await fixture.ready();
+  assert.equal(fixture.sockets[0].readyState, WebSocket.CLOSED);
+  assert.equal(transport.channels[0].available, false);
+  await assert.rejects(
+    transport.post({
+      channelId: 'discord',
+      accountId: discordGuest,
+      threadId: discordChat,
+      text: 'private',
+    }),
+  );
+  assert.equal(fixture.requests.length, 0);
+});
+
+test(
+  'pending Discord messages wait for the configured bot identity on restart',
+  { skip: !process.env.TEST_DATABASE_URL },
+  async (t) => {
+    const { pool, create } = await outboxFixture(t);
+    const fixture = discordFixture();
+    const transport = createDiscordTransport(
+      {
+        DISCORD_ENABLED: 'true',
+        DISCORD_BOT_TOKEN: discordToken,
+        DISCORD_ALLOWED_USER_ID: discordOwner,
+      },
+      fixture.options,
+    );
+    const channels = await create({ transport });
+    try {
+      for (const bot of [discordBot, discordGuest])
+        await pool.query(
+          `INSERT INTO channel_inbox(source_id,provider,account_id,sender_id,thread_id,text,received_at,owner_id)
+           VALUES ($1,'discord',$2,$3,$4,'Pending request',now(),'local-development')`,
+          [`channel:discord:${bot}:${discordMessage.id}`, bot, discordOwner, discordChat],
+        );
+      await channels.drain();
+      assert.equal(
+        (await pool.query("SELECT * FROM channel_inbox WHERE state='pending'")).rowCount,
+        2,
+      );
+      await fixture.ready();
+      await channels.drain();
+      assert.deepEqual(
+        (await pool.query('SELECT account_id,state FROM channel_inbox ORDER BY account_id')).rows,
+        [
+          { account_id: discordBot, state: 'submitted' },
+          { account_id: discordGuest, state: 'discarded' },
+        ],
+      );
+    } finally {
+      await channels.close();
+    }
+  },
+);
+
+test('Discord verifies a bot and redacts its token on failure', async () => {
+  for (const response of [
+    Response.json({ id: discordGuest, username: 'user' }),
+    Response.json({ message: `Invalid bot token ${discordToken}`, code: 123 }, { status: 401 }),
+  ]) {
+    const verifier = createChatSdkSetupVerifier({ fetch: async () => response });
+    await assert.rejects(
+      verifier.verify('discord', { botToken: discordToken }),
+      (error: { details?: string }) => {
+        assert.ok(error.details && !error.details.includes(discordToken));
+        if (response.status === 401)
+          assert.match(error.details, /HTTP 401.*Invalid bot token.*123/);
+        return true;
+      },
+    );
+  }
+});
+
+test(
+  'Discord pairing binds one owner and bot across restart, routes DMs and native replies once and removes the secret on disconnect',
+  { skip: !process.env.TEST_DATABASE_URL },
+  async (t) => {
+    const { pool, create, reply } = await outboxFixture(t);
+    const app = Fastify();
+    let fixture = discordFixture();
+    const key = randomBytes(32);
+    const setup = {
+      ownerId: 'local-development',
+      verifier: createChatSdkSetupVerifier({ fetch: fixture.options.fetch }),
+      keyStore: { id: 'fixture', configured: true, getKey: async () => key },
+      apply: async (env: Record<string, string>) => {
+        fixture = discordFixture();
+        await channels.replaceTransport(createDiscordTransport(env, fixture.options));
+      },
+    };
+    const settings = await createChannelSettings(pool, setup);
+    let replyTarget: string | undefined;
+    const channels = await create({
+      answer: async (text, _channel, target) => {
+        if (text === 'Reply') replyTarget = target;
+        return undefined;
+      },
+      transport: createDiscordTransport({}),
+      pair: settings.pair,
+      present: async () => 'Paired',
+    });
+    settings.registerRoutes(app);
+    try {
+      const url = '/api/channel-settings/discord';
+      const saved = await app.inject({ method: 'PUT', url, payload: { botToken: discordToken } });
+      assert.equal(saved.statusCode, 200);
+      assert.ok(!saved.body.includes(discordToken));
+      await fixture.ready();
+      const refreshed = await app.inject({ method: 'POST', url: `${url}/pairing`, payload: {} });
+      const code = refreshed.json().pairingCode;
+      assert.ok(code && code !== saved.json().pairingCode);
+      const status = JSON.stringify(await settings.status());
+      const row = JSON.stringify((await pool.query('SELECT * FROM channel_settings')).rows);
+      for (const secret of [discordToken, code])
+        assert.ok(!status.includes(secret) && !row.includes(secret));
+      assert.equal(
+        await settings.pair({
+          channelId: 'discord',
+          accountId: discordGuest,
+          senderId: discordOwner,
+          threadId: discordChat,
+          code,
+          senderName: 'Test',
+          messageId: discordMessage.id,
+          sentAt: new Date(),
+        }),
+        false,
+      );
+      const send = (content: string, fields = {}) =>
+        fixture.dispatch('MESSAGE_CREATE', { ...discordMessage, content, ...fields });
+      send(saved.json().pairingCode);
+      send(code, { channel_id: discordGroup });
+      send(code, { guild_id: discordGroup });
+      send('Unpaired text');
+      await channels.drain();
+      assert.equal(channels.paired(), false);
+      send(code);
+      send('My first request', { id: '100000000000000008' });
+      await channels.drain();
+      assert.ok(channels.paired());
+      assert.equal(
+        (await app.inject({ method: 'POST', url: `${url}/pairing`, payload: {} })).statusCode,
+        400,
+      );
+      assert.match(await channels.ownerChannel(), /^discord:[a-f0-9]{32}$/);
+      const restored = await createChannelSettings(pool, setup);
+      const environment = await restored.environment();
+      assert.equal(environment.DISCORD_ALLOWED_USER_ID, discordOwner);
+      assert.equal(environment.DISCORD_PAIRING_CODE_HASH, undefined);
+      assert.equal(environment.DISCORD_BOT_TOKEN, discordToken);
+      assert.equal(fixture.requests.length, 1);
+      const turns = (await pool.query('SELECT id FROM turns')).rows;
+      assert.equal(turns.length, 1);
+      const question = randomUUID();
+      await reply(turns[0].id, 'Question from Nod', question, 1);
+      await channels.drain();
+      assert.equal(fixture.requests.length, 2);
+      await setup.apply(environment);
+      await fixture.ready();
+      send(code);
+      send('My first request', { id: '100000000000000008' });
+      send('Reply', {
+        id: '100000000000000009',
+        type: 19,
+        message_reference: { channel_id: discordChat, message_id: '200000000000000002' },
+      });
+      await channels.drain();
+      assert.equal((await pool.query('SELECT * FROM turns')).rowCount, 2);
+      assert.equal(replyTarget, question);
+      assert.equal(
+        (await pool.query("SELECT provider_reply_id FROM channel_inbox WHERE text='Reply'")).rows[0]
+          .provider_reply_id,
+        '200000000000000002',
+      );
+      assert.equal(
+        (await pool.query('SELECT * FROM channel_inbox WHERE text=$1', [code])).rowCount,
+        0,
+      );
+      assert.equal((await app.inject({ method: 'DELETE', url })).statusCode, 200);
+      assert.equal(channels.paired(), false);
+      assert.equal((await settings.environment()).DISCORD_BOT_TOKEN, undefined);
+      assert.equal(
+        (await pool.query('SELECT ciphertext FROM channel_settings')).rows[0].ciphertext,
+        null,
+      );
+    } finally {
+      await app.close();
       await channels.close();
     }
   },

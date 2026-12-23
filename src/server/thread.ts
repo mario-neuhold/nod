@@ -1,3 +1,4 @@
+import { messageChannel } from '../shared/channels.ts';
 import { resolveMentions } from '../shared/bot-mentions.ts';
 import type { BotMention } from '../shared/contracts.ts';
 
@@ -2625,9 +2626,7 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
     ...work,
     ...(dependencies.taskClassification ? { task_taxonomy_version: 1 as const } : {}),
     source: turn.source as TurnSource,
-    channel: (['web', 'telegram', 'whatsapp'].includes(providerChannel)
-      ? providerChannel
-      : 'other') as 'web' | 'telegram' | 'whatsapp' | 'other',
+    channel: messageChannel(providerChannel),
     background: Boolean(turn.background),
     chat: (turn.bot_id ? 'bot' : 'nod') as 'nod' | 'bot',
     ...model,

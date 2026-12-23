@@ -1,3 +1,4 @@
+import { channelNames } from './channels.ts';
 import {
   areaLabels,
   memoryAreas,
@@ -36,8 +37,7 @@ const reasons: Record<MemoryArchived['reason'], string> = {
 };
 const channels: Record<string, string> = {
   web: 'Nod web',
-  telegram: 'Telegram',
-  whatsapp: 'WhatsApp',
+  ...channelNames,
 };
 
 const day = (value: string) => value.slice(0, 10);

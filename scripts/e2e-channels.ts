@@ -2,7 +2,11 @@ import { z } from 'zod';
 import { ChannelSetupFailure, type ChannelSetupVerifier } from '../src/ports/channel-settings.ts';
 import type { MessagingTransport } from '../src/ports/messaging.ts';
 
+const discordBotId = '100000000000000001';
 export const fixtureChannelCredentials = {
+  discord: {
+    botToken: 'synthetic-discord-channel-fixture',
+  },
   telegram: {
     botToken: '777000111:synthetic-channel-fixture',
   },
@@ -40,6 +44,30 @@ export function createFixtureMessagingSetup(): {
 } {
   const verifier: ChannelSetupVerifier = {
     async verify(provider, raw): ReturnType<ChannelSetupVerifier['verify']> {
+      if (provider === 'discord') {
+        const { botToken } = fixtureChannelCredentials.discord;
+        if (
+          !z
+            .object({ botToken: z.literal(botToken) })
+            .strict()
+            .safeParse(raw).success
+        )
+          throw new ChannelSetupFailure('invalid_input');
+        return {
+          environment: {
+            DISCORD_ENABLED: 'true',
+            DISCORD_BOT_TOKEN: botToken,
+            DISCORD_BOT_ID: discordBotId,
+          },
+          summary: {
+            provider,
+            enabled: true,
+            mode: 'gateway',
+            botId: discordBotId,
+            accountName: 'Synthetic Discord bot (UI only)',
+          },
+        };
+      }
       if (provider === 'telegram') {
         const parsed = telegramInput.safeParse(raw);
         if (!parsed.success) throw new ChannelSetupFailure('invalid_input');
@@ -93,6 +121,14 @@ export function createFixtureMessagingSetup(): {
     create(environment) {
       return {
         channels: [
+          {
+            id: 'discord',
+            status: environment.DISCORD_ENABLED === 'true' ? 'configured' : 'disabled',
+            available: environment.DISCORD_ENABLED === 'true',
+            accountId: discordBotId,
+            allowedSenderIds: [],
+            missing: [],
+          },
           {
             id: 'telegram',
             status: environment.TELEGRAM_ENABLED === 'true' ? 'configured' : 'disabled',

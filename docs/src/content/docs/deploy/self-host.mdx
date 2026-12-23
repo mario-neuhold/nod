@@ -191,11 +191,11 @@ Managed app sign-in needs an HTTPS domain name with at least one dot, or HTTP on
 
 After changing that address or restarting the server, start a fresh connection from **Apps**. Old sign-in pages cannot resume it. These steps also apply when your desktop app connects to the server. A desktop app running its own local assistant keeps its local sign-in flow.
 
-## Connect Telegram or WhatsApp
+## Connect a chat app
 
-Open **Channels** in Nod and follow [Telegram and WhatsApp](/use/channels/). Leave that channel's environment variables blank or unset to configure it in the app. Both share the server's assistant.
+Open **Channels** in Nod and follow [Set up a channel](/use/channels/). Leave that channel's environment variables blank or unset to configure it in the app. All channels share the server's assistant.
 
-- Telegram polling and the WhatsApp QR connection need outbound internet access. They can work without a public domain.
+- Discord, Telegram polling and the WhatsApp QR connection need outbound internet access. They can work without a public domain.
 - Telegram webhooks and Meta's WhatsApp Cloud API need a public HTTPS address.
 - Website sign-in and payment steps stay in Nod's web or desktop app.
 
@@ -207,7 +207,7 @@ For environment-managed channels, see the [configuration reference](/deploy/conf
 flowchart LR
   client[Web or desktop app]:::accent --> proxy[HTTPS proxy]
   proxy --> server[Nod server]:::accent
-  channels[Telegram or WhatsApp] --> server
+  channels[Telegram · WhatsApp · Discord] --> server
   server --> db[(PostgreSQL)]
   server --> runtime[Restricted Docker connection]
   runtime --> workspace[Workspace container]

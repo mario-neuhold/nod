@@ -5808,9 +5808,11 @@ test('the computer stays awake for an upcoming run or phone channel only on powe
       f.holdAwake();
       awake(false);
       battery = false;
-      upcoming = { running: [], next: null, channels: ['telegram'] };
-      await f.checkWaiting();
-      awake(true);
+      for (const channel of ['telegram', 'discord']) {
+        upcoming = { running: [], next: null, channels: [channel] };
+        await f.checkWaiting();
+        awake(true);
+      }
       f.showEngine();
       const window = f.windows.at(-1);
       const event = { sender: window.webContents, senderFrame: window.webContents.mainFrame };

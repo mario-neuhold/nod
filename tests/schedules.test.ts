@@ -158,21 +158,15 @@ test(
     const sent: Array<Parameters<MessagingTransport['post']>[0]> = [];
     const transport: MessagingTransport = {
       channels: [
-        {
-          id: 'telegram',
-          status: 'configured',
-          missing: [],
-          accountId: 'fixture-bot',
-          allowedSenderIds: ['fixture-owner'],
-        },
-        {
-          id: 'whatsapp',
-          status: 'configured',
-          missing: [],
-          accountId: 'fixture-phone',
-          allowedSenderIds: ['fixture-owner'],
-        },
-      ],
+        { id: 'telegram', accountId: 'fixture-bot' },
+        { id: 'whatsapp', accountId: 'fixture-phone' },
+        { id: 'discord', accountId: 'fixture-discord' },
+      ].map((channel) => ({
+        ...channel,
+        status: 'configured' as const,
+        missing: [],
+        allowedSenderIds: ['fixture-owner'],
+      })),
       async poll(accept, pair) {
         for (const request of pairings.splice(0)) await pair?.(request);
         for (const message of inbox.splice(0)) await accept(message);
@@ -206,9 +200,10 @@ test(
       });
     const receive = async (text: string, threadId = 'original-thread', channelId = 'telegram') => {
       const messageId = randomUUID();
+      const accountId = transport.channels.find((item) => item.id === channelId)!.accountId!;
       inbox.push({
         channelId,
-        accountId: channelId === 'telegram' ? 'fixture-bot' : 'fixture-phone',
+        accountId,
         senderId: 'fixture-owner',
         messageId,
         threadId,
@@ -216,7 +211,7 @@ test(
         sentAt: new Date(),
       });
       await channels!.drain();
-      const sourceId = `channel:${channelId}:${channelId === 'telegram' ? 'fixture-bot' : 'fixture-phone'}:${messageId}`;
+      const sourceId = `channel:${channelId}:${accountId}:${messageId}`;
       const row = (
         await db.pool.query(
           `SELECT i.turn_id,i.message_id,u.channel,m.text FROM channel_inbox i
@@ -2336,8 +2331,9 @@ test(
             ownerLinked: false,
             available: false,
           },
+          { provider: 'discord', status: 'disabled', ownerLinked: false },
         ];
-        const providers = ['telegram', 'whatsapp'];
+        const providers = ['telegram', 'whatsapp', 'discord'];
         try {
           phoneChannels = unlinked;
           const approved = await thread.enqueueTurn('Synthetic approved action.', {
@@ -2351,7 +2347,7 @@ test(
             trigger: 'schedule',
             channels: providers,
           });
-          await answer('telegram');
+          await answer('discord');
           assert.equal(await phoneOffer.pending(), undefined);
           assert.equal((await save(origin.turnId, 'Phone offer reminder')).existing, true);
           await manageRouted(
@@ -2455,8 +2451,9 @@ test(
         const unlinked = [
           { provider: 'telegram', status: 'setup_required', ownerLinked: false },
           { provider: 'whatsapp', status: 'setup_required', ownerLinked: false },
+          { provider: 'discord', status: 'disabled', ownerLinked: false },
         ];
-        const providers = ['telegram', 'whatsapp'];
+        const providers = ['telegram', 'whatsapp', 'discord'];
         const withClient = async (fn: (client: import('pg').PoolClient) => Promise<void>) => {
           const client = await db.pool.connect();
           try {
@@ -2626,18 +2623,41 @@ test(
           const history = (await runs(schedule.id)).find((run) => run.turnId === manualTurn);
           assert.equal(history?.messageText, 'The synthetic reminder went to the chat app.');
           assert.equal(history?.attachmentMessageId, fileId);
-          const moved = await receive('Hello from my other chat app.', 'phone-thread', 'whatsapp');
-          assert.notEqual(moved.channel, origin.channel);
-          const later = await runNow(await saved(schedule.id));
-          assert.equal(later.statusCode, 200, later.body);
-          assert.equal(
-            (await db.pool.query('SELECT channel FROM turns WHERE id=$1', [later.json().turnId]))
-              .rows[0].channel,
-            moved.channel,
-          );
-          await db.pool.query("UPDATE turns SET status='succeeded' WHERE id=$1", [
-            later.json().turnId,
-          ]);
+          for (const provider of ['whatsapp', 'discord']) {
+            const moved = await receive('Hello from my other chat app.', 'phone-thread', provider);
+            assert.notEqual(moved.channel, origin.channel);
+            const later = await runNow(await saved(schedule.id));
+            assert.equal(later.statusCode, 200, later.body);
+            const turnId = later.json().turnId;
+            assert.equal(
+              (await db.pool.query('SELECT channel FROM turns WHERE id=$1', [turnId])).rows[0]
+                .channel,
+              moved.channel,
+            );
+            await db.pool.query("UPDATE turns SET status='succeeded' WHERE id=$1", [turnId]);
+            await db.pool.query(
+              `INSERT INTO messages(id,owner_id,thread_id,turn_id,role,text)
+               SELECT $1,owner_id,thread_id,id,'assistant',$3 FROM turns WHERE id=$2`,
+              [randomUUID(), turnId, `Scheduled result for ${provider}`],
+            );
+            await channels!.drain();
+            assert.ok(
+              sent.some(
+                (item) =>
+                  item.channelId === provider &&
+                  item.threadId === 'phone-thread' &&
+                  item.text === `Scheduled result for ${provider}`,
+              ),
+            );
+            assert.deepEqual(
+              (await runs(schedule.id)).find((run) => run.turnId === turnId)?.delivery,
+              {
+                target: provider,
+                result: 'sent',
+                reason: null,
+              },
+            );
+          }
           pairings.push({
             channelId: 'telegram',
             accountId: 'fixture-bot',

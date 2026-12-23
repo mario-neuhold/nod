@@ -1,3 +1,4 @@
+import { channelNames } from '../../shared/channels';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ChannelProvider, PhoneOffer } from '../../shared/contracts';
 import { analyticsForCurrentSession, observeAnalyticsView } from '../lib/analytics';
@@ -6,8 +7,6 @@ import { navigate } from '../lib/navigation';
 import { ChoiceBadge, ChoiceCopy } from './choice';
 import { ChevronRight } from '../ui/common-icons';
 import './phone-offer.css';
-
-const names: Record<ChannelProvider, string> = { telegram: 'Telegram', whatsapp: 'WhatsApp' };
 
 export function PhoneOfferCard({
   offer,
@@ -73,7 +72,7 @@ export function PhoneOfferCard({
             <ChoiceBadge>
               <img src={`/logos/${channel}.svg`} alt="" width={24} height={24} />
             </ChoiceBadge>
-            <ChoiceCopy label={names[channel]} />
+            <ChoiceCopy label={channelNames[channel]} />
             <ChevronRight size={16} aria-hidden="true" />
           </button>
         ))}

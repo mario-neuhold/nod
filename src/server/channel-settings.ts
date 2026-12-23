@@ -6,6 +6,7 @@ import { openVaultValue, sealVaultValue } from './vault-crypto.ts';
 import { transaction } from './transaction.ts';
 import {
   ChannelSetupFailure,
+  discordId,
   telegramSecret,
   telegramUserId,
   type ChannelSetupConfiguration,
@@ -18,8 +19,9 @@ import type {
 } from '../shared/contracts.ts';
 import type { CredentialKeyStore } from '../ports/key-store.ts';
 import type { ChannelPairingRequest } from '../ports/messaging.ts';
+import { channelProviders } from '../shared/channels.ts';
 
-const providerSchema = z.enum(['telegram', 'whatsapp']);
+const providerSchema = z.enum(channelProviders);
 const linkedModes = new Set(['linked', 'bot', 'self-chat']);
 export type ChannelConnectionObservation = {
   channel: ChannelProvider;
@@ -31,6 +33,10 @@ function managedConfigurationReady(provider: ChannelProvider, values: Record<str
     return (
       /^\d+:[A-Za-z0-9_-]+$/.test(values.TELEGRAM_BOT_TOKEN ?? '') &&
       telegramSecret.test(values.TELEGRAM_WEBHOOK_SECRET_TOKEN ?? '')
+    );
+  if (provider === 'discord')
+    return Boolean(
+      values.DISCORD_BOT_TOKEN && discordId.test(values.DISCORD_ALLOWED_USER_ID ?? ''),
     );
   if (values.WHATSAPP_POLICY_CONFIRMED !== 'true') return false;
   if (linkedModes.has(values.WHATSAPP_MODE ?? '')) return true;
@@ -54,6 +60,15 @@ export function channelConnectionObservations(
 ): ChannelConnectionObservation[] {
   const telegram = channels.find((channel) => channel.provider === 'telegram');
   const whatsapp = channels.find((channel) => channel.provider === 'whatsapp');
+  const discord = channels.find((channel) => channel.provider === 'discord');
+  const discordState = !discord?.enabled
+    ? 'disabled'
+    : !discord.allowedUserId ||
+        (managed.discord && !managedConfigurationReady('discord', managed.discord))
+      ? 'setup_pending'
+      : discord.connectionState === 'connected'
+        ? 'connected'
+        : 'configured_unverified';
   const telegramState: ChannelConnectionObservation['state'] = !telegram?.enabled
     ? 'disabled'
     : (managed.telegram && !managedConfigurationReady('telegram', managed.telegram)) ||
@@ -78,6 +93,7 @@ export function channelConnectionObservations(
   return [
     { channel: 'telegram', state: telegramState },
     { channel: 'whatsapp', state: whatsappState },
+    { channel: 'discord', state: discordState },
   ];
 }
 
@@ -87,7 +103,8 @@ const summarySchema = z.object({
   managed: z.boolean().optional(),
   accountName: z.string().max(200).optional(),
   accountHandle: z.string().max(200).optional(),
-  mode: z.enum(['polling', 'webhook', 'linked']).optional(),
+  mode: z.enum(['polling', 'webhook', 'linked', 'gateway']).optional(),
+  botId: z.string().regex(discordId).optional(),
   connectionState: z
     .enum([
       'connecting',
@@ -106,10 +123,16 @@ const summarySchema = z.object({
     .string()
     .regex(/^[A-Za-z0-9_]{1,64}$/)
     .optional(),
-  allowedUserId: z.string().regex(telegramUserId).optional(),
+  allowedUserId: z
+    .union([z.string().regex(telegramUserId), z.string().regex(discordId)])
+    .optional(),
   pairingExpiresAt: z.iso.datetime().optional(),
 });
 const pairingSender = {
+  discord: z.object({
+    senderId: z.string().regex(discordId),
+    threadId: z.string().regex(discordId),
+  }),
   telegram: z.object({ senderId: z.string().regex(telegramUserId) }),
   whatsapp: z.object({
     senderId: z.string().regex(/^(?:\d{7,15}|\d{1,32}@lid)$/),
@@ -128,6 +151,14 @@ const pairingRequestSchema = z.object({
 });
 const pairingLifetimeMs = 15 * 60 * 1000;
 const fields: Record<ChannelProvider, Set<string>> = {
+  discord: new Set([
+    'DISCORD_ENABLED',
+    'DISCORD_BOT_TOKEN',
+    'DISCORD_BOT_ID',
+    'DISCORD_ALLOWED_USER_ID',
+    'DISCORD_PAIRING_CODE_HASH',
+    'DISCORD_PAIRING_EXPIRES_AT',
+  ]),
   telegram: new Set([
     'TELEGRAM_ENABLED',
     'TELEGRAM_BOT_TOKEN',
@@ -154,10 +185,15 @@ const fields: Record<ChannelProvider, Set<string>> = {
 };
 export function managedChannelEnvironment(environment: Record<string, string | undefined>) {
   const managed: Partial<Record<ChannelProvider, Record<string, string>>> = {};
-  for (const provider of ['telegram', 'whatsapp'] as const) {
+  for (const provider of channelProviders) {
     const values = Object.fromEntries(
       [...fields[provider]]
-        .filter((name) => !name.includes('_PAIRING_') && name !== 'WHATSAPP_ALLOWED_LID')
+        .filter(
+          (name) =>
+            !name.includes('_PAIRING_') &&
+            name !== 'WHATSAPP_ALLOWED_LID' &&
+            name !== 'DISCORD_BOT_ID',
+        )
         .map((name) => [name, environment[name]] as const)
         .filter((entry): entry is [string, string] => Boolean(entry[1])),
     );
@@ -167,6 +203,10 @@ export function managedChannelEnvironment(environment: Record<string, string | u
       if (values[name] !== undefined && !['true', 'false'].includes(values[name]))
         throw new Error(`${name} must be true, false or empty.`);
     values[enabled] ??= 'true';
+    if (provider === 'discord') {
+      managed[provider] = values;
+      continue;
+    }
     const mode = `${provider.toUpperCase()}_MODE`;
     values[mode] ??= provider === 'telegram' ? 'polling' : 'cloud';
     if (
@@ -297,11 +337,20 @@ function seal(
 function pairingHash(code: string) {
   return createHash('sha256').update(code).digest('hex');
 }
+function pairingDelivery(provider: ChannelProvider, address: string | undefined, code: string) {
+  if (provider === 'discord') return { pairingCode: code };
+  if (provider === 'telegram') {
+    if (!address || !/^@[A-Za-z0-9_]{1,64}$/.test(address))
+      throw new ChannelSetupFailure('verification_failed');
+    return { pairingUrl: `https://t.me/${address.slice(1)}?start=${code}` };
+  }
+  if (!address || !/^\+\d{7,15}$/.test(address))
+    throw new ChannelSetupFailure('pairing_unavailable');
+  return { pairingUrl: `https://wa.me/${address.slice(1)}?text=${code}` };
+}
 function issuePairing(summary: ChannelSetupSummary, address: string | undefined) {
-  const telegram = summary.provider === 'telegram';
-  if (!address || !(telegram ? /^@[A-Za-z0-9_]{1,64}$/ : /^\+\d{7,15}$/).test(address))
-    throw new ChannelSetupFailure(telegram ? 'verification_failed' : 'pairing_unavailable');
-  const code = randomBytes(24).toString('base64url');
+  const code =
+    (summary.provider === 'discord' ? 'nod-' : '') + randomBytes(24).toString('base64url');
   const expiresAt = new Date(Date.now() + pairingLifetimeMs);
   const prefix = summary.provider.toUpperCase();
   return {
@@ -310,9 +359,7 @@ function issuePairing(summary: ChannelSetupSummary, address: string | undefined)
       [`${prefix}_PAIRING_EXPIRES_AT`]: String(expiresAt.getTime()),
     },
     summary: { ...summary, pairingExpiresAt: expiresAt.toISOString() },
-    pairingUrl: telegram
-      ? `https://t.me/${address.slice(1)}?start=${code}`
-      : `https://wa.me/${address.slice(1)}?text=${code}`,
+    delivery: pairingDelivery(summary.provider, address, code),
   };
 }
 function openChannelSettings(key: Buffer, owner: string, row: ChannelSettingsRow) {
@@ -332,6 +379,7 @@ export async function createChannelSettings(
     verifier: ChannelSetupVerifier;
     managed?: ReturnType<typeof managedChannelEnvironment>;
     apply(environment: Record<string, string>): Promise<void>;
+    discordState?(): ChannelLinkStatus['state'] | undefined;
     linkStatus?(): Promise<ChannelLinkStatus>;
     cancelPairing?(pairingId: string, restart?: boolean): Promise<boolean>;
     unlink?(): Promise<void>;
@@ -352,10 +400,10 @@ export async function createChannelSettings(
     });
     return key;
   }
-  function accountId(provider: ChannelProvider, configured: Record<string, string>) {
-    return provider === 'telegram'
-      ? configured.TELEGRAM_BOT_TOKEN?.split(':')[0]
-      : configured.WHATSAPP_PHONE_NUMBER_ID;
+  function accountId(provider: 'telegram' | 'discord', configured: Record<string, string>) {
+    return provider === 'discord'
+      ? configured.DISCORD_BOT_ID
+      : configured.TELEGRAM_BOT_TOKEN?.split(':')[0];
   }
   async function environment() {
     const rows = await store.read();
@@ -376,7 +424,7 @@ export async function createChannelSettings(
       observed = options.observed?.();
     } catch {}
     const rows = (await store.read()).filter((row) => !managed[row.provider]);
-    for (const provider of ['telegram', 'whatsapp'] as const) {
+    for (const provider of channelProviders) {
       const values = managed[provider];
       if (!values) continue;
       const mode = values[`${provider.toUpperCase()}_MODE`];
@@ -385,7 +433,17 @@ export async function createChannelSettings(
         provider,
         enabled: values[`${provider.toUpperCase()}_ENABLED`] === 'true',
         managed: true,
-        mode: linked ? 'linked' : mode === 'polling' ? 'polling' : 'webhook',
+        ...(provider === 'discord' && discordId.test(values.DISCORD_ALLOWED_USER_ID ?? '')
+          ? { allowedUserId: values.DISCORD_ALLOWED_USER_ID }
+          : {}),
+        mode:
+          provider === 'discord'
+            ? 'gateway'
+            : linked
+              ? 'linked'
+              : mode === 'polling'
+                ? 'polling'
+                : 'webhook',
         ...(provider === 'telegram' && telegramUserId.test(values.TELEGRAM_ALLOWED_USER_ID ?? '')
           ? { allowedUserId: values.TELEGRAM_ALLOWED_USER_ID }
           : {}),
@@ -412,6 +470,9 @@ export async function createChannelSettings(
             provider: row.provider,
             enabled: row.enabled,
             ...(pairedUser ? { pairedUser } : {}),
+            ...(row.provider === 'discord' && row.enabled
+              ? { connectionState: options.discordState?.() ?? 'connecting' }
+              : {}),
             ...(row.provider === 'whatsapp' && linked
               ? {
                   connectionState: linked.state,
@@ -471,7 +532,7 @@ export async function createChannelSettings(
       let ciphertext: string | null = null;
       let summary: ChannelSetupSummary = { provider, enabled: false };
       let configured: Record<string, string> = { [`${provider.toUpperCase()}_ENABLED`]: 'false' };
-      let pairingUrl: string | undefined;
+      let delivery: { pairingUrl?: string; pairingCode?: string } = {};
       if (input !== undefined) {
         const encryption = await encryptionKey();
         const verified = await options.verifier.verify(provider, input);
@@ -479,11 +540,14 @@ export async function createChannelSettings(
         if (Object.keys(configured).some((key) => !fields[provider].has(key)))
           throw new Error('Invalid channel configuration.');
         summary = summarySchema.parse({ ...verified.summary, provider, enabled: true });
-        if (provider === 'telegram' && !configured.TELEGRAM_ALLOWED_USER_ID) {
+        if (
+          (provider === 'telegram' && !configured.TELEGRAM_ALLOWED_USER_ID) ||
+          provider === 'discord'
+        ) {
           const pairing = issuePairing(summary, summary.accountHandle);
           Object.assign(configured, pairing.environment);
           summary = pairing.summary;
-          pairingUrl = pairing.pairingUrl;
+          delivery = pairing.delivery;
         }
         ciphertext = seal(encryption, owner, provider, configured);
       }
@@ -507,7 +571,7 @@ export async function createChannelSettings(
             error instanceof ChannelSetupFailure ? error.details : undefined,
           );
         }
-        return { ok: true, channel: summary, ...(pairingUrl ? { pairingUrl } : {}) };
+        return { ok: true, channel: summary, ...delivery };
       }
       try {
         await store.save(
@@ -525,7 +589,7 @@ export async function createChannelSettings(
       }
       if (input === undefined)
         await options.verifier.unregister?.(provider, oldEnvironment).catch(() => {});
-      return { ok: true, channel: summary, ...(pairingUrl ? { pairingUrl } : {}) };
+      return { ok: true, channel: summary, ...delivery };
     });
   }
   async function reconnect(provider: ChannelProvider) {
@@ -569,6 +633,7 @@ export async function createChannelSettings(
     provider: ChannelProvider,
     request: ChannelPairingRequest,
   ): Record<string, string> {
+    if (provider === 'discord') return { DISCORD_ALLOWED_USER_ID: request.senderId };
     if (provider === 'telegram') return { TELEGRAM_ALLOWED_USER_ID: request.senderId };
     return {
       ...(request.senderId.endsWith('@lid') ? {} : { WHATSAPP_ALLOWED_NUMBER: request.senderId }),
@@ -594,7 +659,7 @@ export async function createChannelSettings(
         !(Number(configured[`${prefix}_PAIRING_EXPIRES_AT`]) > Date.now()) ||
         expected.length !== actual.length ||
         !timingSafeEqual(expected, actual) ||
-        (provider.data === 'telegram' && accountId('telegram', configured) !== request.accountId)
+        (provider.data !== 'whatsapp' && accountId(provider.data, configured) !== request.accountId)
       )
         return false;
       const {
@@ -615,7 +680,7 @@ export async function createChannelSettings(
           ...summary,
           pairedUser: request.senderName,
           ...(request.senderUsername ? { pairedUsername: request.senderUsername } : {}),
-          ...(provider.data === 'telegram' ? { allowedUserId: request.senderId } : {}),
+          ...(provider.data !== 'whatsapp' ? { allowedUserId: request.senderId } : {}),
         },
       );
       return true;
@@ -648,6 +713,8 @@ export async function createChannelSettings(
       const latest = await savedRow(provider);
       if (!latest) throw new ChannelSetupFailure('pairing_unavailable');
       const channel = summarySchema.parse(latest.row.summary);
+      if (provider === 'discord' && latest.configured.DISCORD_ALLOWED_USER_ID)
+        throw new ChannelSetupFailure('pairing_unavailable');
       if (recovering && latest.configured.TELEGRAM_ALLOWED_USER_ID) return { ok: true, channel };
       const pairing = issuePairing(channel, address);
       await replaceRow(
@@ -658,7 +725,7 @@ export async function createChannelSettings(
       return {
         ok: true,
         channel: summarySchema.parse(pairing.summary),
-        pairingUrl: pairing.pairingUrl,
+        ...pairing.delivery,
       };
     });
   }
@@ -740,6 +807,9 @@ export async function createChannelSettings(
         '/api/channel-settings/:provider',
         { bodyLimit: 16_384 },
         async (request) => change(providerSchema.parse(request.params.provider), request.body),
+      );
+      scope.post('/api/channel-settings/discord/pairing', { bodyLimit: 1024 }, () =>
+        restartPairing('discord'),
       );
       scope.post('/api/channel-settings/telegram/pairing', { bodyLimit: 1024 }, () =>
         restartPairing('telegram'),

@@ -1,3 +1,4 @@
+import { messageChannel } from '../shared/channels.ts';
 import { homedir } from 'node:os';
 import { transaction, afterCommit } from './transaction.ts';
 import { lstat, mkdir, realpath } from 'node:fs/promises';
@@ -850,27 +851,33 @@ export function createDefaultAdapters(
             ? 'cloud'
             : configured.WHATSAPP_MODE);
         const { createChatSdkTransport } = await import('../providers/chat-sdk/index.ts');
-        if (
-          configured.WHATSAPP_ENABLED !== 'true' ||
-          configured.WHATSAPP_POLICY_CONFIRMED !== 'true' ||
-          !['linked', 'bot', 'self-chat'].includes(mode ?? '')
-        )
-          return createChatSdkTransport(pool, configured);
-        const [{ combineMessagingTransports }, { createWhatsAppLinkedTransport }] =
-          await Promise.all([
-            import('../providers/chat-sdk/combined.ts'),
-            import('../providers/chat-sdk/whatsapp.ts'),
-          ]);
-        return combineMessagingTransports(
-          createChatSdkTransport(pool, { ...configured, WHATSAPP_ENABLED: 'false' }),
-          createWhatsAppLinkedTransport({
-            allowedNumber: configured.WHATSAPP_ALLOWED_NUMBER || undefined,
-            allowedLid: configured.WHATSAPP_ALLOWED_LID || undefined,
-            store: createChannelSessionStore({ pool, ownerId, keyStore }),
-            onDrop: (drop) =>
-              logFailure('channel_message_dropped', null, { provider: 'whatsapp', ...drop }),
-          }),
-        );
+        const linked =
+          configured.WHATSAPP_ENABLED === 'true' &&
+          configured.WHATSAPP_POLICY_CONFIRMED === 'true' &&
+          ['linked', 'bot', 'self-chat'].includes(mode ?? '');
+        const { combineMessagingTransports } = await import('../providers/chat-sdk/combined.ts');
+        const { createDiscordTransport } = await import('../providers/chat-sdk/discord.ts');
+        const transports = [
+          createChatSdkTransport(
+            pool,
+            linked ? { ...configured, WHATSAPP_ENABLED: 'false' } : configured,
+          ),
+          createDiscordTransport(environment),
+        ];
+        if (linked) {
+          const { createWhatsAppLinkedTransport } =
+            await import('../providers/chat-sdk/whatsapp.ts');
+          transports.push(
+            createWhatsAppLinkedTransport({
+              allowedNumber: configured.WHATSAPP_ALLOWED_NUMBER || undefined,
+              allowedLid: configured.WHATSAPP_ALLOWED_LID || undefined,
+              store: createChannelSessionStore({ pool, ownerId, keyStore }),
+              onDrop: (drop) =>
+                logFailure('channel_message_dropped', null, { provider: 'whatsapp', ...drop }),
+            }),
+          );
+        }
+        return combineMessagingTransports(...transports);
       },
     },
     linkPreviews: createPublicLinkPreviewProvider(),
@@ -2559,8 +2566,7 @@ async function initializeApplication(
       capture?.({
         event: 'owner_message_accepted',
         properties: {
-          channel:
-            source === 'web' || source === 'telegram' || source === 'whatsapp' ? source : 'other',
+          channel: messageChannel(source),
         },
       });
     };
@@ -3613,6 +3619,7 @@ async function initializeApplication(
         keyStore: adapters.keyStore,
         verifier: setup.verifier,
         managed: setup.managed,
+        discordState: () => channels?.connectionState('discord'),
         linkStatus: async () => {
           if (!channels) throw new Error('Messaging is not ready.');
           return channels.pairing();

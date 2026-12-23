@@ -139,6 +139,7 @@ test(
         { channel: 'telegram:account_one:sender_one', source: 'user', marker: 'telegram-one' },
         { channel: 'telegram:account_two:sender_two', source: 'user', marker: 'telegram-two' },
         { channel: 'whatsapp:account_one:sender_one', source: 'user', marker: 'whatsapp-one' },
+        { channel: 'discord:account_one:sender_one', source: 'user', marker: 'discord-one' },
         { channel: 'web', source: 'schedule', marker: 'web-reminder' },
         { channel: 'web', source: 'event', marker: 'web-event' },
         { channel: 'web', source: 'user', marker: 'web-reply' },

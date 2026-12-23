@@ -1,3 +1,4 @@
+import { channelNames } from '../../shared/channels';
 import { Fragment, useEffect, useId, useRef, useState, type MouseEvent } from 'react';
 import {
   ChevronDown,
@@ -561,8 +562,6 @@ function quietScheduleRun(run: ScheduleRun) {
     (run.quiet ?? true)
   );
 }
-
-const channelNames = { telegram: 'Telegram', whatsapp: 'WhatsApp' } as const;
 
 const blockReasons: Record<ChannelBlockReason, string> = {
   message_owner_changed: 'the message belongs to another account',

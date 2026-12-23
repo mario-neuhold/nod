@@ -129,6 +129,7 @@ export function channelSetupBody(
   fields: Record<string, string>,
   policyConfirmed: boolean,
 ) {
+  if (provider === 'discord') return { botToken: fields.botToken?.trim() };
   const webhookUrl = fields.webhookUrl?.trim() || undefined;
   if (provider === 'telegram')
     return {

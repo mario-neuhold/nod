@@ -25,7 +25,7 @@ import {
 import { modelServiceError } from '../model-error.ts';
 import { errorCode } from '../../shared/error-code.ts';
 import { shorten } from '../../shared/text.ts';
-import { telegramText, whatsappText } from './format.ts';
+import { chunks, telegramText, whatsappText } from './format.ts';
 import { contactCards, sharedLocation } from '../../shared/channel-content.ts';
 
 type Environment = Record<string, string | undefined>;
@@ -152,7 +152,7 @@ class Telegram extends TelegramAdapter {
   chunks(text: string): string[] {
     const fit = (part: string): string[] =>
       this.fits(part, 4096) ? [part] : chunks(part, Math.floor(part.length / 2)).flatMap(fit);
-    return chunks(text).flatMap(fit);
+    return chunks(text, telegramTextLimit).flatMap(fit);
   }
 
   async postApproval(
@@ -365,29 +365,6 @@ const whatsappEnvelope = z.object({
     }),
   ),
 });
-
-function chunks(text: string, limit = telegramTextLimit) {
-  const parts: string[] = [];
-  let rest = text;
-  const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-  while (rest.length > limit) {
-    const slice = rest.slice(0, limit);
-    let cut = slice.lastIndexOf('\n\n');
-    if (cut < limit / 2) cut = slice.lastIndexOf('\n');
-    if (cut < limit / 2) cut = limit;
-    let boundary = 0;
-    for (const { index, segment } of graphemes.segment(rest)) {
-      if (index + segment.length > cut) break;
-      boundary = index + segment.length;
-    }
-    cut = boundary || cut;
-    const last = rest.charCodeAt(cut - 1);
-    if (last >= 0xd800 && last <= 0xdbff) cut--;
-    parts.push(rest.slice(0, cut).trimEnd());
-    rest = rest.slice(cut).trimStart();
-  }
-  return rest ? [...parts, rest] : parts;
-}
 
 function sameSecret(actual: string | undefined, expected: string) {
   if (!actual) return false;

@@ -1,3 +1,4 @@
+import type { ChannelProvider } from './channels';
 import type { Presentation } from './presentation';
 import type { TaskSuggestions } from './onboarding';
 import type { AskReason, TrustBecause, TrustCheck } from './trust';
@@ -456,7 +457,7 @@ export interface Preferences {
   proactivePaused: boolean;
   localFilesEnabled: boolean;
 }
-export type ChannelProvider = 'telegram' | 'whatsapp';
+export type { ChannelProvider } from './channels';
 export interface ChannelLinkStatus {
   pairingId?: string;
   state:
@@ -481,7 +482,8 @@ export interface ChannelSetupSummary {
   managed?: boolean;
   accountName?: string;
   accountHandle?: string;
-  mode?: 'polling' | 'webhook' | 'linked';
+  mode?: 'polling' | 'webhook' | 'linked' | 'gateway';
+  botId?: string;
   connectionState?: ChannelLinkStatus['state'];
   webhookStatus?: 'registered' | 'manual_setup' | 'registration_pending';
   webhookUrl?: string;

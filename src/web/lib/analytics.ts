@@ -1,3 +1,4 @@
+import { channelProviders, type ChannelProvider } from '../../shared/channels';
 import type { CaptureResult, PostHog } from 'posthog-js';
 import { posthogConfig, type AnalyticsConfiguration } from '../../shared/analytics';
 import { modelProviders, type ModelProvider } from '../../shared/models';
@@ -84,7 +85,7 @@ type AnalyticsEvents = {
   answer_choices_selected: { multiple: boolean; option_count: number; selected_count: number };
   phone_offer_viewed: { path: 'chat' | 'form'; trigger?: 'schedule' | 'first_answer' };
   phone_offer_answered: {
-    choice: 'telegram' | 'whatsapp' | 'not_now';
+    choice: ChannelProvider | 'not_now';
     path: 'chat' | 'form';
     trigger?: 'schedule' | 'first_answer';
   };
@@ -296,7 +297,7 @@ const eventProperties: Record<keyof AnalyticsEvents, Record<string, readonly unk
   },
   phone_offer_viewed: { path: ['chat', 'form'], trigger: ['schedule', 'first_answer'] },
   phone_offer_answered: {
-    choice: ['telegram', 'whatsapp', 'not_now'],
+    choice: [...channelProviders, 'not_now'],
     path: ['chat', 'form'],
     trigger: ['schedule', 'first_answer'],
   },

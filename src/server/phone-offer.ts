@@ -1,3 +1,4 @@
+import { channelProviders } from '../shared/channels.ts';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
@@ -10,8 +11,6 @@ type ChannelState = {
   ownerLinked: boolean;
   available?: boolean;
 };
-
-const phoneChannels: ChannelProvider[] = ['telegram', 'whatsapp'];
 
 export function channelConnected(channel: ChannelState) {
   return channel.status === 'configured' && channel.ownerLinked && channel.available !== false;
@@ -43,7 +42,9 @@ export function createPhoneOffer(dependencies: {
     if (!states) return [];
     const offered = states.some(channelConnected)
       ? []
-      : phoneChannels.filter((provider) => states.some((channel) => channel.provider === provider));
+      : channelProviders.filter((provider) =>
+          states.some((channel) => channel.provider === provider),
+        );
     if (!offered.length)
       await client.query(
         'UPDATE preferences SET phone_offer_turn=NULL WHERE owner_id=$1 AND phone_offer_turn IS NOT NULL',
@@ -188,7 +189,7 @@ export function createPhoneOffer(dependencies: {
   function registerRoutes(app: FastifyInstance) {
     app.post('/api/phone-offer', async (request) => {
       const { choice } = z
-        .object({ choice: z.enum(['telegram', 'whatsapp', 'not_now']) })
+        .object({ choice: z.enum([...channelProviders, 'not_now']) })
         .strict()
         .parse(request.body);
       await answer(choice);

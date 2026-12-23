@@ -1,3 +1,4 @@
+import { isChannelProvider } from '../shared/channels.ts';
 import { afterCommit, transaction as inTransaction } from './transaction.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -309,7 +310,7 @@ function deliveryValue(row: DeliveryRow | undefined): ScheduleRunDelivery | null
             ? 'sent'
             : 'not_routed';
   return {
-    target: provider === 'telegram' || provider === 'whatsapp' ? provider : 'web',
+    target: isChannelProvider(provider) ? provider : 'web',
     result,
     reason:
       result === 'blocked'

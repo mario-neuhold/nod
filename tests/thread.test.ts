@@ -18054,8 +18054,18 @@ test(
       );
       await f.pool.query(`INSERT INTO spending_limits VALUES($1,200,5,5)`, [owner]);
       await f.pool.query(
-        `INSERT INTO channel_settings(owner_id,provider,enabled,summary) VALUES($1,'whatsapp',true,$2)`,
-        [owner, { accountName: privateText, connectionState: 'logged_out' }],
+        `INSERT INTO channel_settings(owner_id,provider,enabled,summary) VALUES($1,'whatsapp',true,$2),($1,'discord',true,$3)`,
+        [
+          owner,
+          { accountName: privateText, connectionState: 'logged_out' },
+          {
+            mode: 'gateway',
+            accountName: privateText,
+            pairedUser: privateText,
+            botId: '100000000000000001',
+            allowedUserId: '100000000000000002',
+          },
+        ],
       );
       await f.pool.query(
         `INSERT INTO integration_events(id,owner_id,slug,state) VALUES($1,$2,'gmail','processing')`,
@@ -18246,6 +18256,8 @@ test(
     const encoded = await buildFeedbackReport(options);
     for (const omitted of [
       ...privateValues,
+      '100000000000000001',
+      '100000000000000002',
       ownerId,
       otherOwner,
       turnId,
@@ -18390,7 +18402,16 @@ test(
     assert.equal(report.settings[0].timeZone, 'Europe/Lisbon');
     assert.equal(report.settings[0].notificationRuleSet, true);
     assert.equal(report.settings[0].monthlyLimitUsd, 200);
-    assert.equal(report.channelSettings[0].connectionState, 'logged_out');
+    const channelSettings = report.channelSettings as {
+      provider: string;
+      mode: string;
+      connectionState: string;
+    }[];
+    assert.equal(channelSettings.find((row) => row.provider === 'discord')?.mode, 'gateway');
+    assert.equal(
+      channelSettings.find((row) => row.provider === 'whatsapp')?.connectionState,
+      'logged_out',
+    );
     assert.equal(report.clientErrors.length, 1);
     assert.match(report.clientErrors[0].data.message, /Could not open account/);
     for (const input of [

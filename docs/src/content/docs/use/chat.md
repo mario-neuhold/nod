@@ -7,7 +7,7 @@ sidebar:
 
 Chat is where you give Nod work, answer its questions and get the results.
 
-Nod keeps one ongoing conversation with you. The desktop app, the web app, Telegram and WhatsApp all add to that same conversation, so Nod remembers what you said in any of them.
+Nod keeps one ongoing conversation with you. The desktop app, the web app, Telegram, WhatsApp and Discord all add to that same conversation, so Nod remembers what you said in any of them.
 
 To change topics, type your new request in this conversation. There is no **New chat** control. You do not need to delete data to change topics. [Bots](/use/bots/) have their own chats for focused jobs.
 
@@ -82,7 +82,7 @@ Each visual appears as a single preview. Hover over it or focus it with the keyb
 
 When the file panel has more than one file, select the filename at the top to switch files. You can also use the previous and next buttons.
 
-When nod suggests apps to connect, it lists up to three below its message, each with a **Connect** button. Connect starts sign-in right there in the chat, the same as the email step in onboarding. If the app list fails to load, select **Try again** below the message. If catalog access is unavailable, select **Open Apps** to see the available connections. In Telegram and WhatsApp, nod names the apps to connect in [Apps](/connect/apps/) instead.
+When nod suggests apps to connect, it lists up to three below its message, each with a **Connect** button. Connect starts sign-in right there in the chat, the same as the email step in onboarding. If the app list fails to load, select **Try again** below the message. If catalog access is unavailable, select **Open Apps** to see the available connections. In Telegram, WhatsApp and Discord, nod names the apps to connect in [Apps](/connect/apps/) instead.
 
 When you ask for flights, Nod searches Google Flights, usually within seconds, and shows its picks as a list, one row per itinerary with its times, route, connections and price, and the recommended option marked. Prices are totals for all travellers, before bags and seat fees. A price marked ≤ is an upper bound: Google listed no family fares, so children and infants were priced as adults. Nod books in the browser when you ask it to.
 
@@ -96,7 +96,7 @@ Diagrams show each step with its details and label the connections between steps
 
 Numbers show in a comparison, with a bar for each value scaled within its row. A request about numbers stays focused on its data and any gaps. Ask for a forecast or an explanation of the numbers when you need further analysis.
 
-Telegram and WhatsApp receive the answer and visual details as text, with source links, even when the card has no accompanying message. Locations keep their marked map links. Routes keep their dates and travel times. Flights keep their separate journey details and booking references. Telegram and the WhatsApp QR connection also receive image attachments up to 50 MB each. The WhatsApp Cloud API receives PNG and JPEG images up to 5 MB each. If a file cannot be delivered in the channel, the answer points you back to nod to open it. Interactive visuals stay in nod's chat.
+Telegram, WhatsApp and Discord receive the answer and visual details as text, with source links, even when the card has no accompanying message. Locations keep their marked map links. Routes keep their dates and travel times. Flights keep their separate journey details and booking references. Telegram and the WhatsApp QR connection also receive image attachments up to 50 MB each. Discord receives images up to 10 MB each. The WhatsApp Cloud API receives PNG and JPEG images up to 5 MB each. If a file cannot be delivered in the channel, the answer points you back to nod to open it. Interactive visuals stay in nod's chat.
 
 ## Listen to audio
 
@@ -160,7 +160,7 @@ The banner appears only after automatic recovery fails and the chat has stopped.
 
 In the sidebar, a dot next to Nod marks new messages you haven't read.
 
-### In Telegram and WhatsApp
+### In chat apps
 
 - **typing…** shows while Nod works on something you asked for, and stays on during slow steps.
 - A message you send while Nod works gets a 👀 reaction until Nod reads it.
@@ -201,7 +201,7 @@ When a task needs a decision, an approval or your help in its browser, it asks a
 
 For a question with a few useful answers, Nod shows the question as a card with its choices, each marked A, B, C, one line each. If you can pick only one answer, selecting it sends your reply immediately, even when a newer question appears below it. When Nod says you can pick one or more, select every choice that fits, add your own in **Type your own answer** if you like, then select **Send** or press Enter.
 
-To answer in your own words, type in **Type your own answer** at the bottom of the card, then select **Send** or press Enter. Select **Dismiss** to close the prompt without sending a reply. To attach files or write at length, reply to the question from the message box instead. After your answer is sent, the card keeps only what you chose or wrote, in place of a separate reply. An answer with a file or a voice recording appears as your own message below the question instead. Stopped, dismissed or replaced questions no longer offer choices. Telegram and WhatsApp show the choices as text, which you can reply to normally.
+To answer in your own words, type in **Type your own answer** at the bottom of the card, then select **Send** or press Enter. Select **Dismiss** to close the prompt without sending a reply. To attach files or write at length, reply to the question from the message box instead. After your answer is sent, the card keeps only what you chose or wrote, in place of a separate reply. An answer with a file or a voice recording appears as your own message below the question instead. Stopped, dismissed or replaced questions no longer offer choices. Telegram, WhatsApp and Discord show the choices as text, which you can reply to normally.
 
 An action that needs your approval appears as a card with Nod's question and two choices: the action and a refusal, such as **Cancel**, both in the question's language. An email or message shows the app, the recipients, subject or channel and the text instead, with the refusal and the action as buttons below it. Once you answer, the card stays in the conversation, greyed out, with what you chose and what happened. While a sign-in waits for a verification code, a card under Nod's message asks you to send the code by itself in the message box. In Nod web and desktop, a payment that waits for your card's security code shows the same card; the code is the only card detail Nod takes there, and [Approve payment](/trust/payments/) takes it too.
 
@@ -209,7 +209,7 @@ Nod doesn't ask for passwords or card numbers in chat. It uses a saved login, or
 
 ## Start a fresh chat
 
-Send `/clear` as a text message without attachments or a recording to start fresh chat context and a clean view. This command works without a model connection on the web, desktop, Telegram and WhatsApp.
+Send `/clear` as a text message without attachments or a recording to start fresh chat context and a clean view. This command works without a model connection on the web, desktop, Telegram, WhatsApp and Discord.
 
 Nod stops work in the main chat. Independent tasks keep running, and saved task and schedule instructions stay valid. Files, apps, Vault, memory, schedules and settings stay. Previous messages remain available in chat search. The next message starts with fresh model context; automatic related-chat recall also starts at this point.
 
@@ -270,22 +270,22 @@ Links to Nod screens open in the current window. A link to **Settings > Models**
 | Your conversation               | **Chat** in the sidebar                   |
 | Scheduled work                  | **Scheduled** in the sidebar              |
 | App connections                 | **Apps** in the sidebar                   |
-| Telegram and WhatsApp           | **Channels** in the sidebar               |
+| Telegram, WhatsApp and Discord  | **Channels** in the sidebar               |
 | Spending and activity           | **Settings > Usage**                      |
 | Saved logins and cards          | **Settings > Vault**                      |
 | General preferences             | **Settings** at the bottom of the sidebar |
 | Model connections and selection | **Settings > Models**                     |
 | Saved notes and skills          | **Settings > Memory**                     |
 
-In Telegram and WhatsApp, a screen link opens a public page. Select **Open in Nod** on the computer where Nod is installed. On a phone, use the location on that page to continue in Nod on your computer. The link contains only the screen name. It cannot change settings or approve an action.
+In Telegram, WhatsApp and Discord, a screen link opens a public page. Select **Open in Nod** on the computer where Nod is installed. On a phone, use the location on that page to continue in Nod on your computer. The link contains only the screen name. It cannot change settings or approve an action.
 
 You can also ask Nod to change supported settings from any channel. For example, ask it to use a connected model, for chat, schedules, one schedule, one task or its own work, set quiet hours, change the time zone or clock format, or set a spending limit. Nod uses its tools and reports the saved result. It asks when your request does not identify the target or value. Model sign-in and device settings, such as launch at login, still need the app.
 
-Links stay inline in the reply. Hover over a link, or focus it with the keyboard, to see its full address. Select a link, or press Enter while it is focused, to open its page. In the desktop app, right-click a link and choose **Copy link address** to copy its destination. Nod sends Telegram and WhatsApp replies with link previews turned off.
+Links stay inline in the reply. Hover over a link, or focus it with the keyboard, to see its full address. Select a link, or press Enter while it is focused, to open its page. In the desktop app, right-click a link and choose **Copy link address** to copy its destination. Nod sends Telegram, WhatsApp and Discord replies with link previews turned off.
 
 ## Replies go back where you wrote
 
-Nod answers each request in the app you sent it from. A message from Telegram gets its reply on Telegram. Schedule results and messages Nod starts on its own also go to the chat app you used last, Telegram or WhatsApp, if you've written from one. Everything also appears in the chat in Nod's own app. See [Telegram and WhatsApp](/use/channels/).
+Nod answers each request in the app you sent it from. A message from Telegram gets its reply on Telegram. Schedule results and messages Nod starts on its own also go to the chat app you used last if you've written from one. Everything also appears in the chat in Nod's own app. See [Telegram, WhatsApp and Discord](/use/channels/).
 
 ## Report a bug
 
@@ -297,7 +297,7 @@ When something in Nod itself fails, or you tell Nod that something in Nod isn't 
 
 A request, task or schedule run that stops on an unexpected error outside the model connection ends with a short notice instead: “Something broke on Nod's side.”, with the error under **Details**. Select **Send report** on it to open the same card. Its short summary names the error's code or type when it has one, such as `EADDRINUSE`. The full error goes in the diagnostic report, not the summary. When the computer runs out of disk space, Nod says so and asks you to free up space, without a card. When Nod loses the connection to a service it runs on your computer, it says so and asks you to restart Nod. A model connection failure shows a notice instead: one sentence on what failed, such as “OpenAI's rate limit was hit.”, what to do, and buttons for the fix, such as **Add credits**, **Reconnect**, **Use** your other connection or **Try again**, with the provider's full error under **Details**. Its buttons replace the notice above the chat box. A reply the model cut off at its output limit offers no bug report either: say continue to pick up where it stopped, or choose a model with a larger output limit in **Settings > Models**. When calls to one tool fail five times without a success and the last was a call Nod can't accept, such as one with invalid arguments, Nod stops and says why, also without a bug report. In both cases, when another model connection is set up, Nod names it so you can switch.
 
-In Telegram and WhatsApp, the draft arrives as text. Reply "send" to share the summary, without a diagnostic report, since you can't review one there. To add the report, send the same draft from its card in Nod on your computer. Nod sends it only when your reply clearly asks for that, and otherwise asks you to confirm first. Nothing is sent until you click **Send report** or reply to send it.
+In Telegram, WhatsApp and Discord, the draft arrives as text. Reply "send" to share the summary, without a diagnostic report, since you can't review one there. To add the report, send the same draft from its card in Nod on your computer. Nod sends it only when your reply clearly asks for that, and otherwise asks you to confirm first. Nothing is sent until you click **Send report** or reply to send it.
 
 **Include diagnostic report** starts selected for every feedback category until you change it. It adds recent messages, tool inputs and results, errors, and app activity to help fix problems and improve Nod. Known secrets and recognized personal details are masked, but redaction can miss information.
 
@@ -314,5 +314,5 @@ If delivery cannot be confirmed, Nod keeps the draft and checks its status for s
 - [Track tasks](/use/tasks/)
 - [Schedules and background work](/use/schedules/)
 - [Workspace and files](/use/workspace/)
-- [Telegram and WhatsApp](/use/channels/)
+- [Telegram, WhatsApp and Discord](/use/channels/)
 - [Approvals and the trust check](/trust/approvals/)

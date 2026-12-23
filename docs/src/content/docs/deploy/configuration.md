@@ -135,7 +135,7 @@ Leave every variable for a channel blank or unset to manage it in **Channels**. 
 
 Setting any nonempty variable for a channel makes that entire channel server-managed. Its environment configuration takes precedence over saved settings. The app shows this state and prevents configuration edits or removal.
 
-Set `TELEGRAM_ENABLED=false` or `WHATSAPP_ENABLED=false` to disable a channel explicitly. Otherwise, supplying channel settings enables it. Remove or clear every variable for that channel to return to its previous saved setup. Credentials from the environment are never copied into the database.
+Set `TELEGRAM_ENABLED=false`, `WHATSAPP_ENABLED=false` or `DISCORD_ENABLED=false` to disable a channel explicitly. Otherwise, supplying channel settings enables it. Remove or clear every variable for that channel to return to its previous saved setup. Credentials from the environment are never copied into the database.
 
 | Variable                        | What it does                                                                                                                                                       | Default                                 |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
@@ -144,6 +144,9 @@ Set `TELEGRAM_ENABLED=false` or `WHATSAPP_ENABLED=false` to disable a channel ex
 | `TELEGRAM_BOT_TOKEN`            | The bot token from BotFather.                                                                                                                                      | Empty                                   |
 | `TELEGRAM_WEBHOOK_SECRET_TOKEN` | The secret Telegram sends with each webhook call: 16 to 256 letters, digits, `_` or `-`. Required for webhook mode.                                                | Generated in memory for polling         |
 | `TELEGRAM_ALLOWED_USER_ID`      | The only Telegram user ID Nod answers.                                                                                                                             | Empty                                   |
+| `DISCORD_ENABLED`               | `true` enables the bot. Set `false` to disable it.                                                                                                                 | Unset, follows supplied configuration   |
+| `DISCORD_BOT_TOKEN`             | The token from the **Bot** page of your Discord application.                                                                                                       | Empty                                   |
+| `DISCORD_ALLOWED_USER_ID`       | The numeric ID of the only Discord user who can talk to Nod.                                                                                                       | Empty                                   |
 | `WHATSAPP_ENABLED`              | `true` enables WhatsApp; `false` disables it. Either value makes the channel server-managed.                                                                       | Unset; follows supplied configuration   |
 | `WHATSAPP_MODE`                 | `linked` links a WhatsApp account with a QR code; earlier `bot` and `self-chat` values mean the same. `cloud` uses Meta Cloud API.                                 | `cloud` for environment-managed setup   |
 | `WHATSAPP_POLICY_CONFIRMED`     | `true` confirms your use is allowed under the WhatsApp terms. Required.                                                                                            | `false`                                 |
@@ -156,6 +159,8 @@ Set `TELEGRAM_ENABLED=false` or `WHATSAPP_ENABLED=false` to disable a channel ex
 For QR setup, use **Channels** to scan the code. The `linked` mode does not use the Meta access token, app secret, business phone number ID or webhook token. The saved device keys stay encrypted in the database. See [WhatsApp setup](/use/channels/#set-up-a-channel).
 
 The smallest Telegram configuration needs `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ALLOWED_USER_ID`; it uses polling.
+
+Discord needs both `DISCORD_BOT_TOKEN` and `DISCORD_ALLOWED_USER_ID`. Enable **Developer Mode** in Discord under **User Settings → Advanced**, then use **Copy User ID** on your own profile. Add the bot to a server you share, open its profile and send it a direct message. This setup skips the pairing code. Allow outbound HTTPS and secure WebSocket connections to Discord. See [Set up a channel](/use/channels/#set-up-a-channel).
 
 ### Telegram webhooks
 

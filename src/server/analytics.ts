@@ -1,3 +1,4 @@
+import { channelProviders, type ChannelProvider } from '../shared/channels.ts';
 import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { link, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -534,17 +535,13 @@ const settings = (section: SettingsSection, operation: SettingsOperation): Analy
   properties: { section, operation },
 });
 const channel =
-  (operation: SettingsOperation | ((provider: 'telegram' | 'whatsapp') => SettingsOperation)) =>
+  (operation: SettingsOperation | ((provider: ChannelProvider) => SettingsOperation)) =>
   (request: FastifyRequest): AnalyticsEvent | undefined => {
     const provider = z
-      .enum(['telegram', 'whatsapp'])
+      .enum(channelProviders)
       .safeParse(
         (request.params as { provider?: string }).provider ??
-          (request.routeOptions.url?.includes('/telegram/')
-            ? 'telegram'
-            : request.routeOptions.url?.includes('/whatsapp/')
-              ? 'whatsapp'
-              : undefined),
+          channelProviders.find((name) => request.routeOptions.url?.includes(`/${name}/`)),
       ).data;
     if (!provider) return;
     return {
@@ -567,8 +564,9 @@ export const analyticsRoutes = new Map<
   ['PATCH /api/preferences', settings('preferences', 'update')],
   [
     'PUT /api/channel-settings/:provider',
-    channel((provider) => (provider === 'telegram' ? 'connect_started' : 'update')),
+    channel((provider) => (provider === 'whatsapp' ? 'update' : 'connect_started')),
   ],
+  ['POST /api/channel-settings/discord/pairing', channel('connect_started')],
   ['POST /api/channel-settings/telegram/pairing', channel('connect_started')],
   ['POST /api/channel-settings/whatsapp/phone', channel('connect_started')],
   ['POST /api/channel-settings/whatsapp/pairing', channel('connect_started')],

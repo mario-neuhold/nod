@@ -61,11 +61,11 @@ The progress indicator shows the task title above its current step. Both wrap so
 
 ## Reply or stop one task
 
-Reply to a task message to continue that task. You can reply to its first message, a question or a result, even after the task finishes or stops. Telegram and WhatsApp use their reply controls.
+Reply to a task message to continue that task. You can reply to its first message, a question or a result, even after the task finishes or stops. Telegram, WhatsApp and Discord use their reply controls.
 
 A message without a reply target goes to the main chat. Nod can send that message to one or more open tasks when your intent is clear.
 
-Say "Try again" just after Nod reports the result of a task you requested. In web or desktop chat, this also works for a result from Telegram or WhatsApp. In a chat app, the result must be in that chat. Nod continues the task with your original request and checks whether an action already happened before repeating it. If the target is unclear, Nod asks.
+Say "Try again" just after Nod reports the result of a task you requested. In web or desktop chat, this also works for a result from Telegram, WhatsApp or Discord. In a chat app, the result must be in that chat. Nod continues the task with your original request and checks whether an action already happened before repeating it. If the target is unclear, Nod asks.
 
 When a task waits for you in its browser, its card in chat and its preview on **Scheduled** show **Open browser**, which takes you to the live page. See [Take over the browser](/use/browser/#take-over-the-browser).
 
@@ -109,9 +109,9 @@ Mobile web shows the same chip and tasks line, with a shorter summary such as "2
 
 ![Mobile web chat with a Task started chip and 2 tasks · 1 needs you next to Nod's status line.](../../../assets/screens/task-sessions-mobile.png)
 
-## Telegram and WhatsApp without a task page
+## Tasks in chat apps
 
-Telegram and WhatsApp show each task as messages Nod writes in your language. The first one says what it is starting. Questions, approval requests and the result reply to that message, so they stay linked to the task.
+Telegram, WhatsApp and Discord show each task as messages Nod writes in your language. The first one says what it is starting. Questions, approval requests and the result reply to that message, so they stay linked to the task.
 
 Use the chat app's **Reply** control to send an update or answer to a task. Other messages go to the main chat. These commands answer from Nod's task records, and Nod words the reply:
 
@@ -126,7 +126,7 @@ The task list sends one message per task. You can reply to that message, the tas
 
 A status message that shows a pending question keeps a link to that exact question. Your approval applies only to the saved action it shows. An old status message cannot approve a later action.
 
-Telegram, WhatsApp and web use the same task record and saved session. Task commands do not grant permission for an outside action. Signing in to a website and approving a payment still happen in the Nod app.
+Telegram, WhatsApp, Discord and web use the same task record and saved session. Task commands do not grant permission for an outside action. Signing in to a website and approving a payment still happen in the Nod app.
 
 ## Statuses
 
